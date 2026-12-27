@@ -169,16 +169,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 
-  Future<void> _deleteEntry(DailyPersonAttendance item) async {
-    if (item.checkIn?.id != null) {
-      await DatabaseService.instance.deleteAttendanceRecord(item.checkIn!.id!);
-    }
-    if (item.checkOut?.id != null) {
-      await DatabaseService.instance.deleteAttendanceRecord(item.checkOut!.id!);
-    }
-    await _loadData();
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -358,15 +348,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                     ),
                                   ],
                                 ),
-                              ),
-                              IconButton(
-                                onPressed: () => _deleteEntry(item),
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  size: 20,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                                tooltip: 'Delete',
                               ),
                             ],
                           ),

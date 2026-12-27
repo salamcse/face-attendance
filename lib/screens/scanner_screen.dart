@@ -52,6 +52,11 @@ class _ScannerScreenState extends State<ScannerScreen> {
   final Map<int, DateTime> _recentPunchCooldown = {};
   static const Duration _cooldownDuration = Duration(seconds: 15);
 
+  // Attendance is only accepted within this radius of the office location.
+  static const double _officeLatitude = 23.7811;
+  static const double _officeLongitude = 90.3547;
+  static const double _allowedRadiusMeters = 200.0;
+
   @override
   void initState() {
     super.initState();
@@ -331,14 +336,44 @@ class _ScannerScreenState extends State<ScannerScreen> {
     }
 
     final position = await _getCurrentPosition();
-    final address = position != null ? await _resolveAddress(position) : null;
+
+    if (position == null) {
+      _showFeedback(
+        title: 'Location Required: ${person.name}',
+        subtitle: 'Enable location services to record attendance.',
+        success: false,
+        photoBytes: person.photoBytes,
+      );
+      return;
+    }
+
+    final distanceMeters = Geolocator.distanceBetween(
+      _officeLatitude,
+      _officeLongitude,
+      position.latitude,
+      position.longitude,
+    );
+
+    if (distanceMeters > _allowedRadiusMeters) {
+      _showFeedback(
+        title: 'Outside Allowed Location: ${person.name}',
+        subtitle:
+            'You are ${distanceMeters.toStringAsFixed(0)}m away from the office. '
+            'Must be within ${_allowedRadiusMeters.toStringAsFixed(0)}m to record attendance.',
+        success: false,
+        photoBytes: person.photoBytes,
+      );
+      return;
+    }
+
+    final address = await _resolveAddress(position);
 
     final result = await DatabaseService.instance.recordDailyAttendance(
       person: person,
       confidence: match.similarity,
       timestamp: now,
-      latitude: position?.latitude,
-      longitude: position?.longitude,
+      latitude: position.latitude,
+      longitude: position.longitude,
       address: address,
     );
 

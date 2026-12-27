@@ -47,33 +47,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
     });
   }
 
-  Future<void> _resetDeviceEnrollment() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset Device Enrollment?'),
-        content: Text(
-          'This phone is currently locked to "$_deviceEnrollmentName". '
-          'Resetting will allow enrolling a different person on this device. '
-          'The existing person record is not deleted from the system.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Reset'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await DatabaseService.instance.clearDeviceEnrollment();
-    await _loadDeviceEnrollmentStatus();
-  }
-
   Future<void> _openEnrollScreen() async {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const EnrollPersonScreen()),
@@ -86,38 +59,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Person enrolled successfully.')),
       );
-    }
-  }
-
-  Future<void> _confirmDelete(Person person) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove Enrolled Person'),
-        content: Text(
-          'Delete ${person.name} (${person.employeeId}) and their attendance history?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && person.id != null) {
-      await DatabaseService.instance.deletePerson(person.id!);
-      await _loadPeople();
-      widget.onPeopleChanged();
     }
   }
 
@@ -171,10 +112,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: _resetDeviceEnrollment,
-                      child: const Text('Reset'),
                     ),
                   ],
                 ),
@@ -293,14 +230,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
                                       ),
                                     ],
                                   ),
-                                ),
-                                trailing: IconButton(
-                                  icon: Icon(
-                                    Icons.delete_outline,
-                                    color: colorScheme.error,
-                                  ),
-                                  onPressed: () => _confirmDelete(person),
-                                  tooltip: 'Delete',
                                 ),
                               ),
                             );

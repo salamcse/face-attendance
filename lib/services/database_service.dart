@@ -78,12 +78,6 @@ class DatabaseService {
     await prefs.setString(_deviceEnrolledNameKey, name);
   }
 
-  Future<void> clearDeviceEnrollment() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_deviceEnrolledIdKey);
-    await prefs.remove(_deviceEnrolledNameKey);
-  }
-
   /// Defaults to the production backend when nothing has been explicitly
   /// configured in Settings, so every device points at production out of
   /// the box. Settings can still override this (e.g. for local dev testing).
@@ -350,29 +344,6 @@ class DatabaseService {
     final db = await _database;
     final rows = await db.query('people', orderBy: 'created_at DESC');
     return rows.map(Person.fromMap).toList();
-  }
-
-  Future<void> deletePerson(int id) async {
-    final apiUrl = await getMysqlApiUrl();
-    if (apiUrl != null) {
-      await http.delete(Uri.parse('$apiUrl/api/people/$id'));
-      return;
-    }
-
-    if (kIsWeb) {
-      final people = await _loadWebPeople();
-      people.removeWhere((p) => p.id == id);
-      await _saveWebPeople(people);
-
-      final records = await _loadWebRecords();
-      records.removeWhere((r) => r.personId == id);
-      await _saveWebRecords(records);
-      return;
-    }
-
-    final db = await _database;
-    await db.delete('attendance_records', where: 'person_id = ?', whereArgs: [id]);
-    await db.delete('people', where: 'id = ?', whereArgs: [id]);
   }
 
   /// Automatically records Check In on 1st match of the day, Final Check Out on 2nd,
@@ -742,24 +713,6 @@ class DatabaseService {
       presentToday: presentToday,
       checkedOutToday: checkedOutToday,
     );
-  }
-
-  Future<void> deleteAttendanceRecord(int id) async {
-    final apiUrl = await getMysqlApiUrl();
-    if (apiUrl != null) {
-      await http.delete(Uri.parse('$apiUrl/api/attendance/$id'));
-      return;
-    }
-
-    if (kIsWeb) {
-      final records = await _loadWebRecords();
-      records.removeWhere((r) => r.id == id);
-      await _saveWebRecords(records);
-      return;
-    }
-
-    final db = await _database;
-    await db.delete('attendance_records', where: 'id = ?', whereArgs: [id]);
   }
 
   String buildCsv(List<AttendanceRecord> records) {

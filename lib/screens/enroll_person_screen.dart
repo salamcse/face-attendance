@@ -60,34 +60,6 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
     });
   }
 
-  Future<void> _resetDeviceEnrollment() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset Device Enrollment?'),
-        content: Text(
-          'This phone is currently locked to "${_deviceEnrollment?.name}". '
-          'Resetting will allow enrolling a different person on this device. '
-          'The existing person record is not deleted from the system.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Reset'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await DatabaseService.instance.clearDeviceEnrollment();
-    if (!mounted) return;
-    setState(() => _deviceEnrollment = null);
-  }
-
   @override
   void dispose() {
     _nameController.dispose();
@@ -240,12 +212,6 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
                   'Each device can only enroll one person.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 24),
-                OutlinedButton.icon(
-                  onPressed: _resetDeviceEnrollment,
-                  icon: const Icon(Icons.restart_alt),
-                  label: const Text('Reset Device Enrollment'),
                 ),
               ],
             ),
