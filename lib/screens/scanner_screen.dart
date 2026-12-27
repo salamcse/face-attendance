@@ -3,17 +3,16 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:geocoding/geocoding.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../models/attendance_record.dart';
 import '../models/person.dart';
 import '../services/database_service.dart';
 import '../services/face_recognition_service.dart';
-
-enum ScanMode { auto, checkIn, checkOut }
 
 class ScannerScreen extends StatefulWidget {
   final bool isActive;
@@ -38,7 +37,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
   int _selectedCameraIndex = 0;
 
   List<Person> _enrolledPeople = [];
-  ScanMode _scanMode = ScanMode.auto;
   bool _autoScanEnabled = true;
   Timer? _autoScanTimer;
 
@@ -96,6 +94,47 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final people = await DatabaseService.instance.getAllPeople();
     if (!mounted) return;
     setState(() => _enrolledPeople = people);
+  }
+
+  Future<Position?> _getCurrentPosition() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _resolveAddress(Position position) async {
+    try {
+      final placemarks = await Geocoding().placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+      if (placemarks.isEmpty) return null;
+      final p = placemarks.first;
+      final parts = [p.street, p.subLocality, p.locality, p.administrativeArea]
+          .where((v) => v != null && v.trim().isNotEmpty)
+          .toList();
+      return parts.isEmpty ? null : parts.join(', ');
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _initCamera() async {
@@ -291,21 +330,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
       return;
     }
 
-    final AttendanceType? forcedType;
-    switch (_scanMode) {
-      case ScanMode.auto:
-        forcedType = null;
-      case ScanMode.checkIn:
-        forcedType = AttendanceType.checkIn;
-      case ScanMode.checkOut:
-        forcedType = AttendanceType.checkOut;
-    }
+    final position = await _getCurrentPosition();
+    final address = position != null ? await _resolveAddress(position) : null;
 
     final result = await DatabaseService.instance.recordDailyAttendance(
       person: person,
       confidence: match.similarity,
       timestamp: now,
-      forcedType: forcedType,
+      latitude: position?.latitude,
+      longitude: position?.longitude,
+      address: address,
     );
 
     _recentPunchCooldown[personId] = now;
@@ -369,30 +403,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: SegmentedButton<ScanMode>(
-              segments: const [
-                ButtonSegment(
-                  value: ScanMode.auto,
-                  label: Text('Auto'),
-                  icon: Icon(Icons.auto_mode, size: 18),
-                ),
-                ButtonSegment(
-                  value: ScanMode.checkIn,
-                  label: Text('Check In'),
-                  icon: Icon(Icons.login, size: 18),
-                ),
-                ButtonSegment(
-                  value: ScanMode.checkOut,
-                  label: Text('Check Out'),
-                  icon: Icon(Icons.logout, size: 18),
-                ),
-              ],
-              selected: {_scanMode},
-              onSelectionChanged: (set) => setState(() => _scanMode = set.first),
-            ),
-          ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

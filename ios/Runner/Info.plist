@@ -30,6 +30,8 @@
 	<string>Camera access is required to enroll faces and scan attendance.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photo library access is required to upload profile photos for face enrollment.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Location access is used to record where each attendance scan took place.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

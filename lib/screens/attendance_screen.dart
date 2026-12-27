@@ -17,7 +17,8 @@ class AttendanceScreen extends StatefulWidget {
 }
 
 class _AttendanceScreenState extends State<AttendanceScreen> {
-  DateTime _selectedDate = DateTime.now();
+  // Attendance Logs always shows today's records only — no date navigation.
+  DateTime get _selectedDate => DateTime.now();
   String _search = '';
   bool _isLoading = true;
   String? _mysqlApiUrl;
@@ -60,19 +61,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       _dailyList = DatabaseService.groupRecordsByPerson(records);
       _isLoading = false;
     });
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
-    );
-    if (picked != null) {
-      setState(() => _selectedDate = picked);
-      await _loadData();
-    }
   }
 
   Future<void> _openMysqlSettings() async {
@@ -194,7 +182,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final dateLabel = DateFormat.yMMMEd().format(_selectedDate);
+    final dateLabel = 'Today, ${DateFormat.yMMMEd().format(_selectedDate)}';
 
     return Scaffold(
       appBar: AppBar(
@@ -223,34 +211,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           children: [
             Row(
               children: [
-                IconButton.filledTonal(
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate =
-                          _selectedDate.subtract(const Duration(days: 1));
-                    });
-                    _loadData();
-                  },
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(
-                      dateLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate = _selectedDate.add(const Duration(days: 1));
-                    });
-                    _loadData();
-                  },
-                  icon: const Icon(Icons.chevron_right),
+                const Icon(Icons.calendar_today_outlined, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  dateLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
             ),
@@ -431,6 +396,32 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                             ],
                           ),
+                          if ((item.checkOut?.address ?? item.checkIn?.address) !=
+                              null) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 14,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    (item.checkOut?.address ??
+                                        item.checkIn?.address)!,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

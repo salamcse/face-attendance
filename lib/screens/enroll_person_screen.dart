@@ -42,6 +42,52 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
   String? _statusMessage;
   bool _statusIsError = false;
 
+  bool _checkingDeviceLock = true;
+  ({int personId, String name})? _deviceEnrollment;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDeviceEnrollment();
+  }
+
+  Future<void> _loadDeviceEnrollment() async {
+    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
+    if (!mounted) return;
+    setState(() {
+      _deviceEnrollment = enrollment;
+      _checkingDeviceLock = false;
+    });
+  }
+
+  Future<void> _resetDeviceEnrollment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Device Enrollment?'),
+        content: Text(
+          'This phone is currently locked to "${_deviceEnrollment?.name}". '
+          'Resetting will allow enrolling a different person on this device. '
+          'The existing person record is not deleted from the system.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await DatabaseService.instance.clearDeviceEnrollment();
+    if (!mounted) return;
+    setState(() => _deviceEnrollment = null);
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -145,7 +191,8 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
         createdAt: DateTime.now(),
       );
 
-      await DatabaseService.instance.insertPerson(person);
+      final personId = await DatabaseService.instance.insertPerson(person);
+      await DatabaseService.instance.setDeviceEnrollment(personId, person.name);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -164,6 +211,48 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
+    if (_checkingDeviceLock) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_deviceEnrollment != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Enroll Person')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_outline, size: 56, color: colorScheme.onSurfaceVariant),
+                const SizedBox(height: 16),
+                Text(
+                  'This device is already enrolled',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '"${_deviceEnrollment!.name}" is enrolled on this phone. '
+                  'Each device can only enroll one person.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  onPressed: _resetDeviceEnrollment,
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('Reset Device Enrollment'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

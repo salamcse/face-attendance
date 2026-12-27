@@ -56,13 +56,41 @@ class DatabaseService {
   static const _webPeopleKey = 'face_attendance_people_v1';
   static const _webRecordsKey = 'face_attendance_records_v1';
   static const _mysqlApiUrlKey = 'face_attendance_mysql_api_url';
+  static const _defaultProductionApiUrl = 'https://accounts.humanaidbd.com';
+  static const _deviceEnrolledIdKey = 'face_attendance_device_enrolled_person_id';
+  static const _deviceEnrolledNameKey = 'face_attendance_device_enrolled_person_name';
 
   Database? _db;
 
+  /// Each device may only enroll one person. Returns that person's
+  /// (employeeId, name) if this device has already enrolled someone.
+  Future<({int personId, String name})?> getDeviceEnrollment() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getInt(_deviceEnrolledIdKey);
+    final name = prefs.getString(_deviceEnrolledNameKey);
+    if (id == null || name == null) return null;
+    return (personId: id, name: name);
+  }
+
+  Future<void> setDeviceEnrollment(int personId, String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_deviceEnrolledIdKey, personId);
+    await prefs.setString(_deviceEnrolledNameKey, name);
+  }
+
+  Future<void> clearDeviceEnrollment() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_deviceEnrolledIdKey);
+    await prefs.remove(_deviceEnrolledNameKey);
+  }
+
+  /// Defaults to the production backend when nothing has been explicitly
+  /// configured in Settings, so every device points at production out of
+  /// the box. Settings can still override this (e.g. for local dev testing).
   Future<String?> getMysqlApiUrl() async {
     final prefs = await SharedPreferences.getInstance();
     final url = prefs.getString(_mysqlApiUrlKey)?.trim();
-    if (url == null || url.isEmpty) return null;
+    if (url == null || url.isEmpty) return _defaultProductionApiUrl;
     return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
   }
 
@@ -103,7 +131,7 @@ class DatabaseService {
 
     return openDatabase(
       dbPath,
-      version: 1,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE people (
@@ -128,6 +156,10 @@ class DatabaseService {
             confidence REAL NOT NULL,
             timestamp TEXT NOT NULL,
             photo_base64 TEXT,
+            latitude REAL,
+            longitude REAL,
+            ip_address TEXT,
+            address TEXT,
             FOREIGN KEY (person_id) REFERENCES people (id) ON DELETE CASCADE
           )
         ''');
@@ -138,6 +170,16 @@ class DatabaseService {
         await db.execute(
           'CREATE INDEX idx_attendance_person ON attendance_records (person_id, timestamp DESC)',
         );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE attendance_records ADD COLUMN latitude REAL');
+          await db.execute('ALTER TABLE attendance_records ADD COLUMN longitude REAL');
+          await db.execute('ALTER TABLE attendance_records ADD COLUMN ip_address TEXT');
+        }
+        if (oldVersion < 3) {
+          await db.execute('ALTER TABLE attendance_records ADD COLUMN address TEXT');
+        }
       },
     );
   }
@@ -340,6 +382,9 @@ class DatabaseService {
     required double confidence,
     DateTime? timestamp,
     AttendanceType? forcedType,
+    double? latitude,
+    double? longitude,
+    String? address,
   }) async {
     final now = timestamp ?? DateTime.now();
     final apiUrl = await getMysqlApiUrl();
@@ -353,6 +398,9 @@ class DatabaseService {
           'confidence': confidence,
           'timestamp': now.toIso8601String(),
           if (forcedType != null) 'forced_type': forcedType.value,
+          if (latitude != null) 'latitude': latitude,
+          if (longitude != null) 'longitude': longitude,
+          if (address != null) 'address': address,
         }),
       );
       if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -404,11 +452,17 @@ class DatabaseService {
         confidence: confidence,
         timestamp: now,
         photoBase64: person.photoBase64,
+        latitude: latitude,
+        longitude: longitude,
+        address: address,
       );
       await _updateAttendanceTimestamp(
         id: checkoutIdToUpdate,
         timestamp: now,
         confidence: confidence,
+        latitude: latitude,
+        longitude: longitude,
+        address: address,
       );
       return DailyAttendanceResult(
         record: updated,
@@ -425,6 +479,9 @@ class DatabaseService {
       confidence: confidence,
       timestamp: now,
       photoBase64: person.photoBase64,
+      latitude: latitude,
+      longitude: longitude,
+      address: address,
     );
     final insertedId = await insertAttendance(newRecord);
     return DailyAttendanceResult(
@@ -438,6 +495,9 @@ class DatabaseService {
         confidence: newRecord.confidence,
         timestamp: newRecord.timestamp,
         photoBase64: newRecord.photoBase64,
+        latitude: newRecord.latitude,
+        longitude: newRecord.longitude,
+        address: newRecord.address,
       ),
       updatedExistingCheckout: false,
     );
@@ -475,6 +535,9 @@ class DatabaseService {
     required int id,
     required DateTime timestamp,
     required double confidence,
+    double? latitude,
+    double? longitude,
+    String? address,
   }) async {
     if (kIsWeb) {
       final records = await _loadWebRecords();
@@ -491,6 +554,9 @@ class DatabaseService {
           confidence: confidence,
           timestamp: timestamp,
           photoBase64: existing.photoBase64,
+          latitude: latitude,
+          longitude: longitude,
+          address: address,
         );
         await _saveWebRecords(records);
       }
@@ -503,6 +569,9 @@ class DatabaseService {
       {
         'timestamp': timestamp.toIso8601String(),
         'confidence': confidence,
+        'latitude': latitude,
+        'longitude': longitude,
+        'address': address,
       },
       where: 'id = ?',
       whereArgs: [id],

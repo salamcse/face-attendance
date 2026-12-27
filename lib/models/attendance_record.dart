@@ -28,6 +28,10 @@ class AttendanceRecord {
   final double confidence;
   final DateTime timestamp;
   final String? photoBase64;
+  final double? latitude;
+  final double? longitude;
+  final String? ipAddress;
+  final String? address;
 
   const AttendanceRecord({
     this.id,
@@ -39,6 +43,10 @@ class AttendanceRecord {
     required this.confidence,
     required this.timestamp,
     this.photoBase64,
+    this.latitude,
+    this.longitude,
+    this.ipAddress,
+    this.address,
   });
 
   Uint8List? get photoBytes =>
@@ -55,6 +63,10 @@ class AttendanceRecord {
       'confidence': confidence,
       'timestamp': timestamp.toIso8601String(),
       'photo_base64': photoBase64,
+      'latitude': latitude,
+      'longitude': longitude,
+      'ip_address': ipAddress,
+      'address': address,
     };
   }
 
@@ -69,6 +81,10 @@ class AttendanceRecord {
       confidence: (map['confidence'] as num).toDouble(),
       timestamp: DateTime.parse(map['timestamp'] as String),
       photoBase64: map['photo_base64'] as String?,
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
+      ipAddress: map['ip_address'] as String?,
+      address: map['address'] as String?,
     );
   }
 }

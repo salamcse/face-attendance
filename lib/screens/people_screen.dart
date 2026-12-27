@@ -18,11 +18,14 @@ class _PeopleScreenState extends State<PeopleScreen> {
   List<Person> _people = [];
   String _search = '';
   bool _isLoading = true;
+  bool _isDeviceEnrolled = false;
+  String? _deviceEnrollmentName;
 
   @override
   void initState() {
     super.initState();
     _loadPeople();
+    _loadDeviceEnrollmentStatus();
   }
 
   Future<void> _loadPeople() async {
@@ -35,10 +38,47 @@ class _PeopleScreenState extends State<PeopleScreen> {
     });
   }
 
+  Future<void> _loadDeviceEnrollmentStatus() async {
+    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
+    if (!mounted) return;
+    setState(() {
+      _isDeviceEnrolled = enrollment != null;
+      _deviceEnrollmentName = enrollment?.name;
+    });
+  }
+
+  Future<void> _resetDeviceEnrollment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset Device Enrollment?'),
+        content: Text(
+          'This phone is currently locked to "$_deviceEnrollmentName". '
+          'Resetting will allow enrolling a different person on this device. '
+          'The existing person record is not deleted from the system.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await DatabaseService.instance.clearDeviceEnrollment();
+    await _loadDeviceEnrollmentStatus();
+  }
+
   Future<void> _openEnrollScreen() async {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const EnrollPersonScreen()),
     );
+    await _loadDeviceEnrollmentStatus();
     if (added == true) {
       await _loadPeople();
       widget.onPeopleChanged();
@@ -100,13 +140,46 @@ class _PeopleScreenState extends State<PeopleScreen> {
       appBar: AppBar(
         title: Text('Enrolled People (${_people.length})'),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openEnrollScreen,
-        icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Enroll'),
-      ),
+      floatingActionButton: _isDeviceEnrolled
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _openEnrollScreen,
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Enroll'),
+            ),
       body: Column(
         children: [
+          if (_isDeviceEnrolled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.secondaryContainer.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline, size: 20, color: colorScheme.onSecondaryContainer),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Device locked to "$_deviceEnrollmentName"',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _resetDeviceEnrollment,
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: TextField(
