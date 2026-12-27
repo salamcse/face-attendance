@@ -46,7 +46,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Face Attendance APK (Latest)
+          name: harlh-attendance-app
           body: Automated Android release APK build for Face Attendance.
           files: build/app/outputs/flutter-apk/app-release.apk
         env:
