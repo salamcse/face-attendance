@@ -21,7 +21,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   DateTime get _selectedDate => DateTime.now();
   String _search = '';
   bool _isLoading = true;
-  String? _mysqlApiUrl;
 
   AttendanceSummary _summary = const AttendanceSummary(
     totalEnrolled: 0,
@@ -47,7 +46,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    final apiUrl = await DatabaseService.instance.getMysqlApiUrl();
     final summary = await DatabaseService.instance.getSummaryForDate(_selectedDate);
     final records = await DatabaseService.instance.getAttendanceRecords(
       date: _selectedDate,
@@ -55,99 +53,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
     if (!mounted) return;
     setState(() {
-      _mysqlApiUrl = apiUrl;
       _summary = summary;
       _records = records;
       _dailyList = DatabaseService.groupRecordsByPerson(records);
       _isLoading = false;
     });
-  }
-
-  Future<void> _openMysqlSettings() async {
-    final controller = TextEditingController(text: _mysqlApiUrl ?? '');
-    String? testStatus;
-    bool testing = false;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('MySQL Backend Settings'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter your MySQL REST API URL (from backend/server.js). Leave blank to use local on-device storage.',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                decoration: const InputDecoration(
-                  labelText: 'MySQL API URL',
-                  hintText: 'http://192.168.1.10:3000',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (testStatus != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  testStatus!,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: testStatus!.startsWith('Connected')
-                        ? Colors.green.shade700
-                        : Theme.of(ctx).colorScheme.error,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: testing
-                  ? null
-                  : () async {
-                      final url = controller.text.trim();
-                      if (url.isEmpty) {
-                        setDialogState(
-                          () => testStatus = 'Enter a URL to test connection.',
-                        );
-                        return;
-                      }
-                      setDialogState(() {
-                        testing = true;
-                        testStatus = 'Testing...';
-                      });
-                      final ok =
-                          await DatabaseService.instance.testMysqlConnection(url);
-                      setDialogState(() {
-                        testing = false;
-                        testStatus = ok
-                            ? 'Connected to MySQL backend!'
-                            : 'Could not reach MySQL backend.';
-                      });
-                    },
-              child: const Text('Test'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                await DatabaseService.instance.setMysqlApiUrl(controller.text);
-                if (!ctx.mounted) return;
-                Navigator.of(ctx).pop();
-                await _loadData();
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _exportCsv() async {
@@ -178,15 +88,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       appBar: AppBar(
         title: const Text('Attendance Logs'),
         actions: [
-          IconButton(
-            onPressed: _openMysqlSettings,
-            icon: Icon(
-              _mysqlApiUrl != null ? Icons.cloud_done_outlined : Icons.storage_outlined,
-            ),
-            tooltip: _mysqlApiUrl != null
-                ? 'MySQL Connected'
-                : 'Configure MySQL Database',
-          ),
           IconButton(
             onPressed: _exportCsv,
             icon: const Icon(Icons.download_outlined),

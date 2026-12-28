@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/home_shell.dart';
+import 'screens/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +30,7 @@ class FaceAttendanceApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const HomeShell(),
+      home: const SplashScreen(),
     );
   }
 }

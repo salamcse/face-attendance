@@ -55,10 +55,11 @@ class DatabaseService {
 
   static const _webPeopleKey = 'face_attendance_people_v1';
   static const _webRecordsKey = 'face_attendance_records_v1';
-  static const _mysqlApiUrlKey = 'face_attendance_mysql_api_url';
-  static const _defaultProductionApiUrl = 'https://accounts.humanaidbd.com';
   static const _deviceEnrolledIdKey = 'face_attendance_device_enrolled_person_id';
   static const _deviceEnrolledNameKey = 'face_attendance_device_enrolled_person_name';
+
+  /// The backend is always the production API — not user-configurable.
+  static const String _productionApiUrl = 'https://accounts.humanaidbd.com';
 
   Database? _db;
 
@@ -78,40 +79,7 @@ class DatabaseService {
     await prefs.setString(_deviceEnrolledNameKey, name);
   }
 
-  /// Defaults to the production backend when nothing has been explicitly
-  /// configured in Settings, so every device points at production out of
-  /// the box. Settings can still override this (e.g. for local dev testing).
-  Future<String?> getMysqlApiUrl() async {
-    final prefs = await SharedPreferences.getInstance();
-    final url = prefs.getString(_mysqlApiUrlKey)?.trim();
-    if (url == null || url.isEmpty) return _defaultProductionApiUrl;
-    return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
-  }
-
-  Future<void> setMysqlApiUrl(String? url) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cleaned = url?.trim() ?? '';
-    if (cleaned.isEmpty) {
-      await prefs.remove(_mysqlApiUrlKey);
-    } else {
-      final normalized =
-          cleaned.endsWith('/') ? cleaned.substring(0, cleaned.length - 1) : cleaned;
-      await prefs.setString(_mysqlApiUrlKey, normalized);
-    }
-  }
-
-  Future<bool> testMysqlConnection(String baseUrl) async {
-    try {
-      final normalized =
-          baseUrl.trim().endsWith('/') ? baseUrl.trim().substring(0, baseUrl.trim().length - 1) : baseUrl.trim();
-      final res = await http
-          .get(Uri.parse('$normalized/api/health'))
-          .timeout(const Duration(seconds: 5));
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<String?> getMysqlApiUrl() async => _productionApiUrl;
 
   Future<Database> get _database async {
     if (_db != null) return _db!;
