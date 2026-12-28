@@ -19,7 +19,6 @@ class AttendanceScreen extends StatefulWidget {
 class _AttendanceScreenState extends State<AttendanceScreen> {
   // Attendance Logs always shows today's records only — no date navigation.
   DateTime get _selectedDate => DateTime.now();
-  String _search = '';
   bool _isLoading = true;
 
   AttendanceSummary _summary = const AttendanceSummary(
@@ -49,7 +48,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final enrollment = await DatabaseService.instance.getDeviceEnrollment();
     final allRecords = await DatabaseService.instance.getAttendanceRecords(
       date: _selectedDate,
-      searchQuery: _search,
     );
     // This device only ever shows the single person enrolled on it — not the
     // whole company's attendance from the shared backend.
@@ -150,24 +148,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              onChanged: (v) {
-                _search = v;
-                _loadData();
-              },
-              decoration: InputDecoration(
-                hintText: 'Filter logs by name, ID, or department...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
             ),
             const SizedBox(height: 16),
             if (_isLoading)
@@ -312,6 +292,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   ),
                                 ),
                               ],
+                            ),
+                          ],
+                          if ((item.checkOut?.distanceMeters ??
+                                  item.checkIn?.distanceMeters) !=
+                              null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '${(item.checkOut?.distanceMeters ?? item.checkIn?.distanceMeters)!.toStringAsFixed(0)}m from office',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ],
                         ],

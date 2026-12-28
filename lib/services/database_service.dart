@@ -79,6 +79,41 @@ class DatabaseService {
     await prefs.setString(_deviceEnrolledNameKey, name);
   }
 
+  static const _geofenceLatKey = 'face_attendance_geofence_lat';
+  static const _geofenceLngKey = 'face_attendance_geofence_lng';
+  static const _geofenceRadiusKey = 'face_attendance_geofence_radius';
+
+  /// Office location + allowed radius for the on-scan geofence check.
+  /// Fetched fresh from the backend (admin-configurable, no app update
+  /// needed) and cached locally so a scan still works if the network call
+  /// itself fails right at that moment.
+  Future<({double latitude, double longitude, double radiusMeters})> getGeofenceConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final res = await http
+          .get(Uri.parse('$_productionApiUrl/api/attendance/geofence'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final lat = (data['latitude'] as num).toDouble();
+        final lng = (data['longitude'] as num).toDouble();
+        final radius = (data['radius_meters'] as num).toDouble();
+        await prefs.setDouble(_geofenceLatKey, lat);
+        await prefs.setDouble(_geofenceLngKey, lng);
+        await prefs.setDouble(_geofenceRadiusKey, radius);
+        return (latitude: lat, longitude: lng, radiusMeters: radius);
+      }
+    } catch (_) {
+      // fall through to cached/default values below
+    }
+
+    return (
+      latitude: prefs.getDouble(_geofenceLatKey) ?? 23.779336,
+      longitude: prefs.getDouble(_geofenceLngKey) ?? 90.3552009,
+      radiusMeters: prefs.getDouble(_geofenceRadiusKey) ?? 50.0,
+    );
+  }
+
   Future<String?> getMysqlApiUrl() async => _productionApiUrl;
 
   Future<Database> get _database async {
@@ -93,7 +128,7 @@ class DatabaseService {
 
     return openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE people (
@@ -120,6 +155,7 @@ class DatabaseService {
             photo_base64 TEXT,
             latitude REAL,
             longitude REAL,
+            distance_meters REAL,
             ip_address TEXT,
             address TEXT,
             FOREIGN KEY (person_id) REFERENCES people (id) ON DELETE CASCADE
@@ -141,6 +177,9 @@ class DatabaseService {
         }
         if (oldVersion < 3) {
           await db.execute('ALTER TABLE attendance_records ADD COLUMN address TEXT');
+        }
+        if (oldVersion < 4) {
+          await db.execute('ALTER TABLE attendance_records ADD COLUMN distance_meters REAL');
         }
       },
     );
@@ -323,6 +362,7 @@ class DatabaseService {
     AttendanceType? forcedType,
     double? latitude,
     double? longitude,
+    double? distanceMeters,
     String? address,
   }) async {
     final now = timestamp ?? DateTime.now();
@@ -339,6 +379,7 @@ class DatabaseService {
           if (forcedType != null) 'forced_type': forcedType.value,
           if (latitude != null) 'latitude': latitude,
           if (longitude != null) 'longitude': longitude,
+          if (distanceMeters != null) 'distance_meters': distanceMeters,
           if (address != null) 'address': address,
         }),
       );
@@ -393,6 +434,7 @@ class DatabaseService {
         photoBase64: person.photoBase64,
         latitude: latitude,
         longitude: longitude,
+        distanceMeters: distanceMeters,
         address: address,
       );
       await _updateAttendanceTimestamp(
@@ -401,6 +443,7 @@ class DatabaseService {
         confidence: confidence,
         latitude: latitude,
         longitude: longitude,
+        distanceMeters: distanceMeters,
         address: address,
       );
       return DailyAttendanceResult(
@@ -420,6 +463,7 @@ class DatabaseService {
       photoBase64: person.photoBase64,
       latitude: latitude,
       longitude: longitude,
+      distanceMeters: distanceMeters,
       address: address,
     );
     final insertedId = await insertAttendance(newRecord);
@@ -436,6 +480,7 @@ class DatabaseService {
         photoBase64: newRecord.photoBase64,
         latitude: newRecord.latitude,
         longitude: newRecord.longitude,
+        distanceMeters: newRecord.distanceMeters,
         address: newRecord.address,
       ),
       updatedExistingCheckout: false,
@@ -476,6 +521,7 @@ class DatabaseService {
     required double confidence,
     double? latitude,
     double? longitude,
+    double? distanceMeters,
     String? address,
   }) async {
     if (kIsWeb) {
@@ -495,6 +541,7 @@ class DatabaseService {
           photoBase64: existing.photoBase64,
           latitude: latitude,
           longitude: longitude,
+          distanceMeters: distanceMeters,
           address: address,
         );
         await _saveWebRecords(records);
@@ -510,6 +557,7 @@ class DatabaseService {
         'confidence': confidence,
         'latitude': latitude,
         'longitude': longitude,
+        'distance_meters': distanceMeters,
         'address': address,
       },
       where: 'id = ?',

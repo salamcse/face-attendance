@@ -30,6 +30,7 @@ class AttendanceRecord {
   final String? photoBase64;
   final double? latitude;
   final double? longitude;
+  final double? distanceMeters;
   final String? ipAddress;
   final String? address;
 
@@ -45,6 +46,7 @@ class AttendanceRecord {
     this.photoBase64,
     this.latitude,
     this.longitude,
+    this.distanceMeters,
     this.ipAddress,
     this.address,
   });
@@ -65,6 +67,7 @@ class AttendanceRecord {
       'photo_base64': photoBase64,
       'latitude': latitude,
       'longitude': longitude,
+      'distance_meters': distanceMeters,
       'ip_address': ipAddress,
       'address': address,
     };
@@ -83,6 +86,7 @@ class AttendanceRecord {
       photoBase64: map['photo_base64'] as String?,
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
+      distanceMeters: (map['distance_meters'] as num?)?.toDouble(),
       ipAddress: map['ip_address'] as String?,
       address: map['address'] as String?,
     );

@@ -52,11 +52,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
   final Map<int, DateTime> _recentPunchCooldown = {};
   static const Duration _cooldownDuration = Duration(seconds: 15);
 
-  // Attendance is only accepted within this radius of the office location.
-  static const double _officeLatitude = 23.7811;
-  static const double _officeLongitude = 90.3547;
-  static const double _allowedRadiusMeters = 250.0;
-
   @override
   void initState() {
     super.initState();
@@ -354,19 +349,20 @@ class _ScannerScreenState extends State<ScannerScreen> {
       return;
     }
 
+    final geofence = await DatabaseService.instance.getGeofenceConfig();
     final distanceMeters = Geolocator.distanceBetween(
-      _officeLatitude,
-      _officeLongitude,
+      geofence.latitude,
+      geofence.longitude,
       position.latitude,
       position.longitude,
     );
 
-    if (distanceMeters > _allowedRadiusMeters) {
+    if (distanceMeters > geofence.radiusMeters) {
       _showFeedback(
         title: 'Outside Allowed Location: ${person.name}',
         subtitle:
             'You are ${distanceMeters.toStringAsFixed(0)}m away from the office. '
-            'Must be within ${_allowedRadiusMeters.toStringAsFixed(0)}m to record attendance.',
+            'Must be within ${geofence.radiusMeters.toStringAsFixed(0)}m to record attendance.',
         success: false,
         photoBytes: person.photoBytes,
       );
@@ -381,6 +377,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
       timestamp: now,
       latitude: position.latitude,
       longitude: position.longitude,
+      distanceMeters: distanceMeters,
       address: address,
     );
 
@@ -394,7 +391,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
     _showFeedback(
       title: '$actionLabel: ${person.name}',
       subtitle:
-          '${person.employeeId} • ${(match.similarity * 100).toStringAsFixed(1)}% match • ${DateFormat.jm().format(now)}',
+          '${person.employeeId} • ${(match.similarity * 100).toStringAsFixed(1)}% match • '
+          '${DateFormat.jm().format(now)} • ${distanceMeters.toStringAsFixed(0)}m from office',
       success: true,
       photoBytes: person.photoBytes,
     );
@@ -428,7 +426,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Face Attendance Scanner'),
+        title: const Text('HARLH FATA Scanner'),
         actions: [
           if (_cameras.length > 1)
             IconButton(
