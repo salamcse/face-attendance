@@ -46,10 +46,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    final summary = await DatabaseService.instance.getSummaryForDate(_selectedDate);
-    final records = await DatabaseService.instance.getAttendanceRecords(
+    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
+    final allRecords = await DatabaseService.instance.getAttendanceRecords(
       date: _selectedDate,
       searchQuery: _search,
+    );
+    // This device only ever shows the single person enrolled on it — not the
+    // whole company's attendance from the shared backend.
+    final records = enrollment == null
+        ? <AttendanceRecord>[]
+        : allRecords.where((r) => r.personId == enrollment.personId).toList();
+    final summary = AttendanceSummary(
+      totalEnrolled: enrollment == null ? 0 : 1,
+      presentToday: records.any((r) => r.type == AttendanceType.checkIn) ? 1 : 0,
+      checkedOutToday: records.any((r) => r.type == AttendanceType.checkOut) ? 1 : 0,
     );
     if (!mounted) return;
     setState(() {

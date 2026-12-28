@@ -55,7 +55,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
   // Attendance is only accepted within this radius of the office location.
   static const double _officeLatitude = 23.7811;
   static const double _officeLongitude = 90.3547;
-  static const double _allowedRadiusMeters = 200.0;
+  static const double _allowedRadiusMeters = 250.0;
 
   @override
   void initState() {
@@ -95,8 +95,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
     await ctrl?.dispose();
   }
 
+  // Only ever match against the single person enrolled on this device — not
+  // the whole company roster from the shared backend.
   Future<void> _loadPeople() async {
-    final people = await DatabaseService.instance.getAllPeople();
+    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
+    final people = enrollment == null
+        ? <Person>[]
+        : (await DatabaseService.instance.getAllPeople())
+            .where((p) => p.id == enrollment.personId)
+            .toList();
     if (!mounted) return;
     setState(() => _enrolledPeople = people);
   }

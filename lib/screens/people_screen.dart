@@ -16,7 +16,6 @@ class PeopleScreen extends StatefulWidget {
 
 class _PeopleScreenState extends State<PeopleScreen> {
   List<Person> _people = [];
-  String _search = '';
   bool _isLoading = true;
   bool _isDeviceEnrolled = false;
   String? _deviceEnrollmentName;
@@ -25,25 +24,24 @@ class _PeopleScreenState extends State<PeopleScreen> {
   void initState() {
     super.initState();
     _loadPeople();
-    _loadDeviceEnrollmentStatus();
   }
 
+  /// This device only ever shows the single person enrolled on it (if any) —
+  /// not the whole company roster from the shared backend.
   Future<void> _loadPeople() async {
     setState(() => _isLoading = true);
-    final people = await DatabaseService.instance.getAllPeople();
+    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
+    final people = enrollment == null
+        ? <Person>[]
+        : (await DatabaseService.instance.getAllPeople())
+            .where((p) => p.id == enrollment.personId)
+            .toList();
     if (!mounted) return;
     setState(() {
       _people = people;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _loadDeviceEnrollmentStatus() async {
-    final enrollment = await DatabaseService.instance.getDeviceEnrollment();
-    if (!mounted) return;
-    setState(() {
       _isDeviceEnrolled = enrollment != null;
       _deviceEnrollmentName = enrollment?.name;
+      _isLoading = false;
     });
   }
 
@@ -51,7 +49,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const EnrollPersonScreen()),
     );
-    await _loadDeviceEnrollmentStatus();
     if (added == true) {
       await _loadPeople();
       widget.onPeopleChanged();
@@ -62,20 +59,9 @@ class _PeopleScreenState extends State<PeopleScreen> {
     }
   }
 
-  List<Person> get _filteredPeople {
-    if (_search.trim().isEmpty) return _people;
-    final q = _search.trim().toLowerCase();
-    return _people.where((p) {
-      return p.name.toLowerCase().contains(q) ||
-          p.employeeId.toLowerCase().contains(q) ||
-          p.department.toLowerCase().contains(q);
-    }).toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final filtered = _filteredPeople;
 
     return Scaffold(
       appBar: AppBar(
@@ -117,27 +103,11 @@ class _PeopleScreenState extends State<PeopleScreen> {
                 ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: TextField(
-              onChanged: (v) => setState(() => _search = v),
-              decoration: InputDecoration(
-                hintText: 'Search by name, ID, or department...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
-            ),
-          ),
+          const SizedBox(height: 8),
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : filtered.isEmpty
+                : _people.isEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(32),
@@ -151,16 +121,12 @@ class _PeopleScreenState extends State<PeopleScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                _people.isEmpty
-                                    ? 'No people enrolled yet'
-                                    : 'No matching people found',
+                                'No people enrolled yet',
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                _people.isEmpty
-                                    ? 'Tap "Enroll" to register a person using the camera or a photo.'
-                                    : 'Try adjusting your search query.',
+                                'Tap "Enroll" to register a person using the camera or a photo.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: colorScheme.onSurfaceVariant),
                               ),
@@ -172,10 +138,10 @@ class _PeopleScreenState extends State<PeopleScreen> {
                         onRefresh: _loadPeople,
                         child: ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                          itemCount: filtered.length,
+                          itemCount: _people.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            final person = filtered[index];
+                            final person = _people[index];
                             final photoBytes = person.photoBytes;
 
                             return Card(
