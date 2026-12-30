@@ -37,7 +37,7 @@ class FaceRecognitionService {
   static final FaceRecognitionService instance = FaceRecognitionService._();
 
   /// Minimum cosine similarity required to consider two face embeddings a match.
-  static const double matchThreshold = 0.68;
+  static const double matchThreshold = 0.65;
 
   /// Decodes [imageBytes], crops the centered face region, verifies lighting/contrast,
   /// and extracts an L2-normalized appearance embedding + compact JPEG thumbnail.

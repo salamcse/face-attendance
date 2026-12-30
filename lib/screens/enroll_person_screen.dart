@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -34,7 +33,6 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
   final _nameController = TextEditingController();
   final _employeeIdController = TextEditingController();
   final _departmentController = TextEditingController();
-  final _picker = ImagePicker();
 
   final List<_CapturedSample> _samples = [];
   bool _isAnalyzing = false;
@@ -87,17 +85,6 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
     if (capturedBytes != null) {
       await _processSampleBytes(capturedBytes);
     }
-  }
-
-  Future<void> _pickFromGallery() async {
-    final picked = await _picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1200,
-      imageQuality: 90,
-    );
-    if (picked == null) return;
-    final bytes = await picked.readAsBytes();
-    await _processSampleBytes(bytes);
   }
 
   Future<void> _processSampleBytes(Uint8List bytes) async {
@@ -209,7 +196,8 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
                 const SizedBox(height: 8),
                 Text(
                   '"${_deviceEnrollment!.name}" is enrolled on this phone. '
-                  'Each device can only enroll one person.',
+                  'Each device can only enroll one person. Uninstalling the app '
+                  'clears this restriction.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colorScheme.onSurfaceVariant),
                 ),
@@ -289,34 +277,18 @@ class _EnrollPersonScreenState extends State<EnrollPersonScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Capture with the camera or upload photos. Adding 2–3 slightly different angles improves recognition reliability.',
+              'Capture with the camera. Adding 2–3 slightly different angles improves recognition reliability.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: _isAnalyzing || _samples.length >= 5
-                        ? null
-                        : _captureFromLiveCamera,
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Capture Camera'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isAnalyzing || _samples.length >= 5
-                        ? null
-                        : _pickFromGallery,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Upload Photo'),
-                  ),
-                ),
-              ],
+            FilledButton.tonalIcon(
+              onPressed: _isAnalyzing || _samples.length >= 5
+                  ? null
+                  : _captureFromLiveCamera,
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Capture Camera'),
             ),
             if (_statusMessage != null) ...[
               const SizedBox(height: 12),

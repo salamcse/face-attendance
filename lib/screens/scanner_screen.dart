@@ -325,6 +325,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final personId = person.id!;
     final now = DateTime.now();
 
+    await DatabaseService.instance.setLastScannedPerson(personId);
+
     final lastPunch = _recentPunchCooldown[personId];
     if (lastPunch != null && now.difference(lastPunch) < _cooldownDuration) {
       final remaining = _cooldownDuration.inSeconds - now.difference(lastPunch).inSeconds;

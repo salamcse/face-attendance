@@ -55,6 +55,7 @@ class DatabaseService {
 
   static const _webPeopleKey = 'face_attendance_people_v1';
   static const _webRecordsKey = 'face_attendance_records_v1';
+  static const _lastScannedPersonIdKey = 'face_attendance_last_scanned_person_id';
   static const _deviceEnrolledIdKey = 'face_attendance_device_enrolled_person_id';
   static const _deviceEnrolledNameKey = 'face_attendance_device_enrolled_person_name';
 
@@ -63,8 +64,23 @@ class DatabaseService {
 
   Database? _db;
 
-  /// Each device may only enroll one person. Returns that person's
-  /// (employeeId, name) if this device has already enrolled someone.
+  /// Attendance Logs shows only this person's records — whoever this device
+  /// most recently recognized via the Scanner. Enrollment itself stays
+  /// unrestricted; this is purely a display filter.
+  Future<void> setLastScannedPerson(int personId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_lastScannedPersonIdKey, personId);
+  }
+
+  Future<int?> getLastScannedPersonId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_lastScannedPersonIdKey);
+  }
+
+  /// Each device may only enroll one person. Stored in SharedPreferences,
+  /// which the OS automatically wipes on app uninstall — so the lock never
+  /// outlives the install. Returns that person's (personId, name) if this
+  /// device has already enrolled someone.
   Future<({int personId, String name})?> getDeviceEnrollment() async {
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getInt(_deviceEnrolledIdKey);
