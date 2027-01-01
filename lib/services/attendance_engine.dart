@@ -63,7 +63,35 @@ class AttendanceEngine {
       );
     }
 
-    final person = match.person!;
+    return _completeRecording(
+      match.person!,
+      confidence: match.similarity,
+      forcedType: forcedType,
+      matchLabel: '${(match.similarity * 100).toStringAsFixed(1)}% match • ',
+    );
+  }
+
+  /// Records attendance for [person] without any face verification — used by
+  /// the Click tab's button-driven flow, which trusts the device's own
+  /// enrollment lock to already identify who is tapping the button.
+  Future<AttendanceOutcome> recordForPerson(
+    Person person, {
+    AttendanceType? forcedType,
+  }) {
+    return _completeRecording(
+      person,
+      confidence: 1.0,
+      forcedType: forcedType,
+      matchLabel: '',
+    );
+  }
+
+  Future<AttendanceOutcome> _completeRecording(
+    Person person, {
+    required double confidence,
+    required AttendanceType? forcedType,
+    required String matchLabel,
+  }) async {
     final personId = person.id!;
     final now = DateTime.now();
 
@@ -113,7 +141,7 @@ class AttendanceEngine {
 
     final result = await DatabaseService.instance.recordDailyAttendance(
       person: person,
-      confidence: match.similarity,
+      confidence: confidence,
       timestamp: now,
       forcedType: forcedType,
       latitude: position.latitude,
@@ -132,7 +160,7 @@ class AttendanceEngine {
       success: true,
       title: '$actionLabel: ${person.name}',
       subtitle:
-          '${person.employeeId} • ${(match.similarity * 100).toStringAsFixed(1)}% match • '
+          '${person.employeeId} • $matchLabel'
           '${DateFormat.jm().format(now)} • ${distanceMeters.toStringAsFixed(0)}m from office',
       photoBytes: person.photoBytes,
     );

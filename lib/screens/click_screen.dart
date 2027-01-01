@@ -1,11 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../models/attendance_record.dart';
 import '../models/person.dart';
@@ -13,8 +10,9 @@ import '../services/attendance_engine.dart';
 import '../services/database_service.dart';
 
 /// Button-driven alternative to the Scan tab's automatic face recognition.
-/// Either path can independently record a person's attendance — whichever
-/// one the user trusts when face matching is unreliable.
+/// Since the device is already locked to a single enrolled person, Click
+/// skips face verification entirely and records attendance directly
+/// (geofence + cooldown checks still apply).
 class ClickScreen extends StatefulWidget {
   final bool isActive;
   final int refreshTrigger;
@@ -32,18 +30,14 @@ class ClickScreen extends StatefulWidget {
 }
 
 class _ClickScreenState extends State<ClickScreen> {
-  List<CameraDescription> _cameras = [];
-  CameraController? _controller;
-
   List<Person> _enrolledPeople = [];
+  bool _isLoadingStatus = true;
   bool _hasCheckedInToday = false;
   DateTime? _checkInTime;
   DateTime? _lastCheckOutTime;
   Timer? _tickTimer;
 
-  bool _isInitializingCamera = true;
-  bool _isScanning = false;
-  String? _cameraError;
+  bool _isRecording = false;
 
   String? _feedbackTitle;
   String? _feedbackSubtitle;
@@ -54,9 +48,6 @@ class _ClickScreenState extends State<ClickScreen> {
   void initState() {
     super.initState();
     _loadPeople();
-    if (widget.isActive) {
-      _initCamera();
-    }
   }
 
   @override
@@ -65,24 +56,9 @@ class _ClickScreenState extends State<ClickScreen> {
     if (oldWidget.refreshTrigger != widget.refreshTrigger) {
       _loadPeople();
     }
-    if (oldWidget.isActive != widget.isActive) {
-      if (widget.isActive) {
-        _loadPeople();
-        _initCamera();
-      } else {
-        _releaseCamera();
-      }
+    if (!oldWidget.isActive && widget.isActive) {
+      _loadPeople();
     }
-  }
-
-  Future<void> _releaseCamera() async {
-    _tickTimer?.cancel();
-    final ctrl = _controller;
-    _controller = null;
-    if (mounted) {
-      setState(() => _isInitializingCamera = true);
-    }
-    await ctrl?.dispose();
   }
 
   Future<void> _loadPeople() async {
@@ -102,6 +78,7 @@ class _ClickScreenState extends State<ClickScreen> {
       _tickTimer?.cancel();
       if (!mounted) return;
       setState(() {
+        _isLoadingStatus = false;
         _hasCheckedInToday = false;
         _checkInTime = null;
         _lastCheckOutTime = null;
@@ -111,6 +88,7 @@ class _ClickScreenState extends State<ClickScreen> {
     final status = await AttendanceEngine.instance.todayStatus(_enrolledPeople.first.id!);
     if (!mounted) return;
     setState(() {
+      _isLoadingStatus = false;
       _hasCheckedInToday = status.hasCheckedInToday;
       _checkInTime = status.checkInTime;
       _lastCheckOutTime = status.lastCheckOutTime;
@@ -132,61 +110,8 @@ class _ClickScreenState extends State<ClickScreen> {
     return '${h}h ${m}m ${s}s';
   }
 
-  Future<void> _initCamera() async {
-    setState(() {
-      _isInitializingCamera = true;
-      _cameraError = null;
-    });
-
-    if (!kIsWeb) {
-      final status = await Permission.camera.request();
-      if (!status.isGranted) {
-        if (!mounted) return;
-        setState(() {
-          _cameraError = 'Camera permission is required to verify your face before recording.';
-          _isInitializingCamera = false;
-        });
-        return;
-      }
-    }
-
-    try {
-      _cameras = await availableCameras();
-      if (_cameras.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _cameraError = 'No camera detected on this device.';
-          _isInitializingCamera = false;
-        });
-        return;
-      }
-
-      final frontIdx = _cameras.indexWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-      );
-      final description = _cameras[frontIdx >= 0 ? frontIdx : 0];
-      final controller = CameraController(
-        description,
-        ResolutionPreset.medium,
-        enableAudio: false,
-      );
-      _controller = controller;
-      await controller.initialize();
-      if (!mounted) return;
-      setState(() => _isInitializingCamera = false);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _cameraError = 'Camera unavailable: $e';
-        _isInitializingCamera = false;
-      });
-    }
-  }
-
   Future<void> _handleDayButtonPressed() async {
-    if (_isScanning || _controller == null || !_controller!.value.isInitialized) {
-      return;
-    }
+    if (_isRecording) return;
     if (_enrolledPeople.isEmpty) {
       _showFeedback(
         title: 'No Enrolled People',
@@ -199,13 +124,10 @@ class _ClickScreenState extends State<ClickScreen> {
     final forcedType =
         _hasCheckedInToday ? AttendanceType.checkOut : AttendanceType.checkIn;
 
-    setState(() => _isScanning = true);
+    setState(() => _isRecording = true);
     try {
-      final xFile = await _controller!.takePicture();
-      final bytes = await xFile.readAsBytes();
-      final outcome = await AttendanceEngine.instance.recognizeAndRecord(
-        bytes,
-        enrolledPeople: _enrolledPeople,
+      final outcome = await AttendanceEngine.instance.recordForPerson(
+        _enrolledPeople.first,
         forcedType: forcedType,
       );
 
@@ -220,10 +142,8 @@ class _ClickScreenState extends State<ClickScreen> {
         success: outcome.success,
         photoBytes: outcome.photoBytes,
       );
-    } catch (e) {
-      _showFeedback(title: 'Capture Error', subtitle: '$e', success: false);
     } finally {
-      if (mounted) setState(() => _isScanning = false);
+      if (mounted) setState(() => _isRecording = false);
     }
   }
 
@@ -245,7 +165,6 @@ class _ClickScreenState extends State<ClickScreen> {
   @override
   void dispose() {
     _tickTimer?.cancel();
-    _controller?.dispose();
     super.dispose();
   }
 
@@ -339,14 +258,14 @@ class _ClickScreenState extends State<ClickScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _isScanning ? null : _handleDayButtonPressed,
+                    onPressed: _isRecording ? null : _handleDayButtonPressed,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: _hasCheckedInToday
                           ? Colors.orange.shade800
                           : Colors.green.shade700,
                     ),
-                    icon: _isScanning
+                    icon: _isRecording
                         ? const SizedBox(
                             width: 18,
                             height: 18,
@@ -357,8 +276,8 @@ class _ClickScreenState extends State<ClickScreen> {
                           )
                         : Icon(_hasCheckedInToday ? Icons.logout : Icons.login),
                     label: Text(
-                      _isScanning
-                          ? 'Scanning...'
+                      _isRecording
+                          ? 'Recording...'
                           : (_hasCheckedInToday ? 'Day End' : 'Day Start'),
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                     ),
@@ -383,36 +302,8 @@ class _ClickScreenState extends State<ClickScreen> {
     );
   }
 
-  // No live camera preview is shown here — the camera still captures a
-  // verification photo silently in the background when the button is
-  // pressed, but the Click tab itself stays a plain button, not a face view.
   Widget _buildStatusPanel(ColorScheme colorScheme) {
-    if (_cameraError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.videocam_off_outlined, color: colorScheme.onSurfaceVariant, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                _cameraError!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: _initCamera,
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_isInitializingCamera || _controller == null) {
+    if (_isLoadingStatus) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -430,7 +321,7 @@ class _ClickScreenState extends State<ClickScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                _isScanning
+                _isRecording
                     ? Icons.hourglass_top_outlined
                     : (_hasCheckedInToday ? Icons.logout : Icons.login),
                 size: 56,
@@ -439,8 +330,8 @@ class _ClickScreenState extends State<ClickScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              _isScanning
-                  ? 'Verifying...'
+              _isRecording
+                  ? 'Recording...'
                   : (_hasCheckedInToday ? 'Ready for Day End' : 'Ready for Day Start'),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
