@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'attendance_screen.dart';
+import 'click_screen.dart';
 import 'people_screen.dart';
 import 'scanner_screen.dart';
 
@@ -30,6 +31,11 @@ class _HomeShellState extends State<HomeShell> {
             refreshTrigger: _refreshTrigger,
             onAttendanceRecorded: _bumpRefresh,
           ),
+          ClickScreen(
+            isActive: _currentIndex == 1,
+            refreshTrigger: _refreshTrigger,
+            onAttendanceRecorded: _bumpRefresh,
+          ),
           PeopleScreen(
             onPeopleChanged: _bumpRefresh,
           ),
@@ -46,6 +52,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.face_outlined),
             selectedIcon: Icon(Icons.face),
             label: 'Scan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.touch_app_outlined),
+            selectedIcon: Icon(Icons.touch_app),
+            label: 'Click',
           ),
           NavigationDestination(
             icon: Icon(Icons.people_outline),

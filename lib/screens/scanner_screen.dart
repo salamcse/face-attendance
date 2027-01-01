@@ -3,16 +3,13 @@ import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:geocoding/geocoding.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/person.dart';
+import '../services/attendance_engine.dart';
 import '../services/database_service.dart';
-import '../services/face_recognition_service.dart';
 
 class ScannerScreen extends StatefulWidget {
   final bool isActive;
@@ -48,9 +45,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
   String? _feedbackSubtitle;
   bool _feedbackSuccess = false;
   Uint8List? _matchedPhotoBytes;
-
-  final Map<int, DateTime> _recentPunchCooldown = {};
-  static const Duration _cooldownDuration = Duration(seconds: 15);
 
   @override
   void initState() {
@@ -101,47 +95,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
             .toList();
     if (!mounted) return;
     setState(() => _enrolledPeople = people);
-  }
-
-  Future<Position?> _getCurrentPosition() async {
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) return null;
-
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        return null;
-      }
-
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 5),
-        ),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String?> _resolveAddress(Position position) async {
-    try {
-      final placemarks = await Geocoding().placemarkFromCoordinates(
-        position.latitude,
-        position.longitude,
-      );
-      if (placemarks.isEmpty) return null;
-      final p = placemarks.first;
-      final parts = [p.street, p.subLocality, p.locality, p.administrativeArea]
-          .where((v) => v != null && v.trim().isNotEmpty)
-          .toList();
-      return parts.isEmpty ? null : parts.join(', ');
-    } catch (_) {
-      return null;
-    }
   }
 
   Future<void> _initCamera() async {
@@ -294,109 +247,20 @@ class _ScannerScreenState extends State<ScannerScreen> {
   }
 
   Future<void> _recognizeAndLog(Uint8List imageBytes) async {
-    final extraction =
-        await FaceRecognitionService.instance.extractEmbeddingFromBytes(imageBytes);
-
-    if (!extraction.success || extraction.embedding == null) {
-      _showFeedback(
-        title: 'Face Not Detected',
-        subtitle: extraction.errorMessage ?? 'Align your face clearly inside the frame.',
-        success: false,
-      );
-      return;
-    }
-
-    final match = FaceRecognitionService.instance.findBestMatch(
-      extraction.embedding!,
-      _enrolledPeople,
+    final outcome = await AttendanceEngine.instance.recognizeAndRecord(
+      imageBytes,
+      enrolledPeople: _enrolledPeople,
     );
 
-    if (!match.isMatch || match.person == null) {
-      _showFeedback(
-        title: 'Unrecognized Face',
-        subtitle:
-            'No match found (best similarity ${(match.similarity * 100).toStringAsFixed(0)}%).',
-        success: false,
-      );
-      return;
+    if (outcome.success) {
+      widget.onAttendanceRecorded();
     }
-
-    final person = match.person!;
-    final personId = person.id!;
-    final now = DateTime.now();
-
-    await DatabaseService.instance.setLastScannedPerson(personId);
-
-    final lastPunch = _recentPunchCooldown[personId];
-    if (lastPunch != null && now.difference(lastPunch) < _cooldownDuration) {
-      final remaining = _cooldownDuration.inSeconds - now.difference(lastPunch).inSeconds;
-      _showFeedback(
-        title: 'Already Recorded: ${person.name}',
-        subtitle: 'Please wait ${remaining}s before scanning again.',
-        success: true,
-        photoBytes: person.photoBytes,
-      );
-      return;
-    }
-
-    final position = await _getCurrentPosition();
-
-    if (position == null) {
-      _showFeedback(
-        title: 'Location Required: ${person.name}',
-        subtitle: 'Enable location services to record attendance.',
-        success: false,
-        photoBytes: person.photoBytes,
-      );
-      return;
-    }
-
-    final geofence = await DatabaseService.instance.getGeofenceConfig();
-    final distanceMeters = Geolocator.distanceBetween(
-      geofence.latitude,
-      geofence.longitude,
-      position.latitude,
-      position.longitude,
-    );
-
-    if (distanceMeters > geofence.radiusMeters) {
-      _showFeedback(
-        title: 'Outside Allowed Location: ${person.name}',
-        subtitle:
-            'You are ${distanceMeters.toStringAsFixed(0)}m away from the office. '
-            'Must be within ${geofence.radiusMeters.toStringAsFixed(0)}m to record attendance.',
-        success: false,
-        photoBytes: person.photoBytes,
-      );
-      return;
-    }
-
-    final address = await _resolveAddress(position);
-
-    final result = await DatabaseService.instance.recordDailyAttendance(
-      person: person,
-      confidence: match.similarity,
-      timestamp: now,
-      latitude: position.latitude,
-      longitude: position.longitude,
-      distanceMeters: distanceMeters,
-      address: address,
-    );
-
-    _recentPunchCooldown[personId] = now;
-    widget.onAttendanceRecorded();
-
-    final actionLabel = result.updatedExistingCheckout
-        ? 'Final Check Out Updated'
-        : result.record.type.label;
 
     _showFeedback(
-      title: '$actionLabel: ${person.name}',
-      subtitle:
-          '${person.employeeId} • ${(match.similarity * 100).toStringAsFixed(1)}% match • '
-          '${DateFormat.jm().format(now)} • ${distanceMeters.toStringAsFixed(0)}m from office',
-      success: true,
-      photoBytes: person.photoBytes,
+      title: outcome.title,
+      subtitle: outcome.subtitle,
+      success: outcome.success,
+      photoBytes: outcome.photoBytes,
     );
   }
 
